@@ -1,0 +1,4 @@
+psutil
+requests
+pynvml  # opcional: solo para monitoreo de GPU NVIDIA
+pytest  # solo para tests

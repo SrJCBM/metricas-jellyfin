@@ -3,6 +3,9 @@
 
 # Historial de métricas generado en tiempo de ejecución.
 jellyfin_monitor_history.json
+jellyfin_monitor_history.db
+jellyfin_monitor_history.db-wal
+jellyfin_monitor_history.db-shm
 
 # Python
 __pycache__/
@@ -14,13 +17,19 @@ __pycache__/
 # Herramientas internas y artefactos de trabajo
 .claude/
 .agents/
+.codex/
 .playwright-mcp/
+graphify-out/
+raw/
+.local/
+AGENTS.md
+skills-lock.json
 Claude design/
 web/CLAUDE.md
 CLAUDE.md
 
 # Exports de sesiones de Claude/Codex
-*.txt
+*-use-playwright-mcp-to-open-these-two-pages.txt
 
 # Screenshots de desarrollo. La carpeta screenshots/ se publica porque se usa
 # en el README.

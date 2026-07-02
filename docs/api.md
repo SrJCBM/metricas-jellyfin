@@ -1,6 +1,6 @@
 # API Reference
 
-El backend expone cuatro endpoints HTTP, todos con `GET`.
+El backend expone endpoints HTTP locales para métricas, historial, setup y archivos estáticos.
 
 ---
 
@@ -262,6 +262,57 @@ Vacío (`{}`) si no se pudo conectar.
 
 ---
 
+## `GET /api/history`
+
+Devuelve el historial reciente en JSON, preparado para la vista Historial. Usa el mismo buffer en memoria que la exportación CSV.
+
+### Parámetros
+
+| Parámetro | Tipo | Default | Descripción |
+|---|---|---|---|
+| `minutes` | int | `60` | Minutos hacia atrás a consultar (mín. 1, máx. 120) |
+
+Ejemplo: `/api/history?minutes=30`
+
+### Respuesta
+
+```jsonc
+{
+  "minutes": 30,
+  "count": 42,
+  "labels": ["14:01:00", "14:01:02", "..."],
+  "series": {
+    "cpu": [12.0, 18.5],
+    "ram": [58.0, 58.2],
+    "diskRead": [0.0, 1.2],
+    "diskWrite": [0.0, 0.1],
+    "netDown": [2.4, 2.8],
+    "netUp": [0.7, 0.9],
+    "gpu": [35.0, 42.0],
+    "gpuTemp": [61.0, 63.0],
+    "jfCpu": [5.0, 9.5],
+    "jfRamMb": [1300.0, 1320.0],
+    "jfDiskRead": [0.2, 4.0],
+    "streamMbps": [12.0, 18.0],
+    "sessions": [1, 2],
+    "transcoding": [0, 1]
+  },
+  "summary": {
+    "peakCpu": 18.5,
+    "peakJfCpu": 9.5,
+    "peakStreamMbps": 18.0,
+    "peakGpu": 42.0,
+    "peakGpuTemp": 63.0,
+    "peakSessions": 2,
+    "peakTranscoding": 1
+  }
+}
+```
+
+Si todavía no hay muestras, `count` será `0` y las series vendrán vacías.
+
+---
+
 ## `GET /api/image/<itemId>`
 
 Proxy que descarga la portada primaria de un ítem de Jellyfin y la sirve al navegador. La API Key nunca sale del servidor.
@@ -315,6 +366,45 @@ Ejemplo: `/api/export/csv?minutes=30`
 El archivo incluye BOM UTF-8 para compatibilidad directa con Microsoft Excel.
 
 El buffer en memoria guarda hasta 1800 muestras (~60 minutos a 2 s de intervalo). Con intervalos más cortos, el buffer cubre menos tiempo.
+
+---
+
+## `POST /api/setup`
+
+Valida y guarda la configuración básica de Jellyfin desde la interfaz. Está pensado para usuarios que prefieren no editar `.env` manualmente.
+
+### Request
+
+```jsonc
+{
+  "jellyfinUrl": "http://localhost:8096",
+  "apiKey": "..."
+}
+```
+
+### Comportamiento
+
+1. Normaliza la URL quitando la barra final.
+2. Prueba la conexión con `GET /System/Info` usando `X-Emby-Token`.
+3. Si la conexión funciona, actualiza `.env`.
+4. Aplica `JELLYFIN_URL` y `JELLYFIN_API_KEY` en memoria sin reiniciar.
+
+### Respuesta exitosa
+
+```jsonc
+{
+  "ok": true,
+  "serverName": "MyServer",
+  "version": "10.10.0"
+}
+```
+
+La API key no se devuelve al frontend. El dashboard solo expone `config.apiKeyConfigured`.
+
+### Errores
+
+- `400 Bad Request`: URL inválida, API key vacía o JSON inválido.
+- `502 Bad Gateway`: Jellyfin no respondió o rechazó la API key.
 
 ---
 

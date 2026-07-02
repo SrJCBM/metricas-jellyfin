@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Jellyfin Monitor</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='5' fill='%23c8780e'/><rect x='3' y='9' width='26' height='14' rx='2' fill='%230c0b09'/><rect x='3' y='3' width='5' height='5' rx='1' fill='%230c0b09'/><rect x='10' y='3' width='5' height='5' rx='1' fill='%230c0b09'/><rect x='17' y='3' width='5' height='5' rx='1' fill='%230c0b09'/><rect x='24' y='3' width='5' height='5' rx='1' fill='%230c0b09'/><rect x='3' y='24' width='5' height='5' rx='1' fill='%230c0b09'/><rect x='10' y='24' width='5' height='5' rx='1' fill='%230c0b09'/><rect x='17' y='24' width='5' height='5' rx='1' fill='%230c0b09'/><rect x='24' y='24' width='5' height='5' rx='1' fill='%230c0b09'/><circle cx='16' cy='16' r='4' fill='%23c8780e'/></svg>">
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#0c0b09">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
@@ -24,19 +26,23 @@
         <div class="sidebar-divider"></div>
 
         <nav class="nav" aria-label="Secciones">
-          <button class="nav-btn active" data-view="overview" aria-current="page">
+          <button class="nav-btn active" data-view="overview" aria-current="page" title="Atajo: 1">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="1" width="6" height="6" rx="1.5"/><rect x="9" y="1" width="6" height="6" rx="1.5"/><rect x="1" y="9" width="6" height="6" rx="1.5"/><rect x="9" y="9" width="6" height="6" rx="1.5"/></svg>
             Resumen
           </button>
-          <button class="nav-btn" data-view="sessions" aria-current="false">
+          <button class="nav-btn" data-view="sessions" aria-current="false" title="Atajo: 2">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="2" width="14" height="3" rx="1.5"/><rect x="1" y="7" width="14" height="3" rx="1.5"/><rect x="1" y="12" width="14" height="3" rx="1.5"/></svg>
             Sesiones
           </button>
-          <button class="nav-btn" data-view="system" aria-current="false">
+          <button class="nav-btn" data-view="system" aria-current="false" title="Atajo: 3">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="2"/><rect x="6.4" y="6.4" width="3.2" height="3.2" rx="0.6" fill="currentColor" stroke="none"/></svg>
             Sistema
           </button>
-          <button class="nav-btn" data-view="status" aria-current="false">
+          <button class="nav-btn" data-view="history" aria-current="false" title="Atajo: 4">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 12.5h12"/><path d="M3 11l3-4 3 2 4-6"/><circle cx="6" cy="7" r="1" fill="currentColor" stroke="none"/><circle cx="9" cy="9" r="1" fill="currentColor" stroke="none"/></svg>
+            Historial
+          </button>
+          <button class="nav-btn" data-view="status" aria-current="false" title="Atajo: 5">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="2.3" fill="currentColor" stroke="none"/></svg>
             Estado
           </button>
@@ -59,7 +65,7 @@
             <p class="topbar-sub" id="view-subtitle">Consumo del proceso Jellyfin en tiempo real</p>
           </div>
           <div class="top-actions">
-            <button class="pause-btn" id="pause-btn" aria-label="Pausar actualización" aria-pressed="false">
+            <button class="pause-btn" id="pause-btn" aria-label="Pausar actualización" aria-pressed="false" title="Atajo: Espacio">
               <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                 <rect x="3" y="2" width="4" height="12" rx="1"/><rect x="9" y="2" width="4" height="12" rx="1"/>
               </svg>
@@ -78,6 +84,7 @@
             <div class="clock-wrap">
               <span class="clock-label">Hora</span>
               <span class="clock mono" id="clock" aria-live="off">--:--:--</span>
+              <span class="stale-note mono" id="stale-note" role="status" aria-live="polite" hidden></span>
             </div>
           </div>
         </header>
@@ -109,6 +116,21 @@
             <span class="status-dot green-dot" aria-hidden="true"></span>
             <span id="sessions-summary" class="sessions-summary-text" aria-live="polite">Sin datos</span>
           </div>
+          <div class="session-filters" aria-label="Filtros de sesiones">
+            <select class="session-filter-control" id="session-method-filter" aria-label="Filtrar por metodo">
+              <option value="all">Todos</option>
+              <option value="direct">Direct Play</option>
+              <option value="transcoding">Transcoding</option>
+            </select>
+            <select class="session-filter-control" id="session-user-filter" aria-label="Filtrar por usuario">
+              <option value="all">Todos los usuarios</option>
+            </select>
+            <select class="session-filter-control" id="session-device-filter" aria-label="Filtrar por dispositivo">
+              <option value="all">Todos los dispositivos</option>
+            </select>
+            <input class="session-filter-search" id="session-search" type="search" placeholder="Buscar contenido, usuario o codec" aria-label="Buscar sesiones" />
+            <button class="session-filter-reset" id="session-reset-filters" type="button">Limpiar</button>
+          </div>
           <div id="sessions-list" class="session-list" aria-live="polite"></div>
         </section>
 
@@ -138,17 +160,50 @@
           </div>
         </section>
 
+        <section class="view" id="history-view" aria-labelledby="view-title" aria-hidden="true">
+          <div class="history-toolbar">
+            <div class="history-range" role="group" aria-label="Rango de historial">
+              <button class="history-range-btn active" type="button" data-history-range="15">15 min</button>
+              <button class="history-range-btn" type="button" data-history-range="30">30 min</button>
+              <button class="history-range-btn" type="button" data-history-range="60">60 min</button>
+              <button class="history-range-btn" type="button" data-history-range="120">120 min</button>
+              <button class="history-range-btn" type="button" data-history-range="360">6 h</button>
+              <button class="history-range-btn" type="button" data-history-range="1440">24 h</button>
+            </div>
+            <div class="history-export-group">
+              <a class="export-btn" id="history-export-link" href="/api/export/csv?minutes=15" download>Exportar CSV</a>
+              <a class="export-btn" id="history-export-json-link" href="/api/export/json?minutes=15" download>Exportar JSON</a>
+            </div>
+          </div>
+          <div class="history-summary" id="history-summary" aria-live="polite"></div>
+          <div class="history-stats" id="history-stats" aria-live="polite"></div>
+          <div class="history-panels" id="history-panels" aria-live="polite"></div>
+        </section>
+
         <section class="view" id="status-view" aria-labelledby="view-title" aria-hidden="true">
           <div class="health-chips" id="health-chips" aria-live="polite"></div>
           <div class="export-bar">
             <span class="export-label">Exportar historial</span>
-            <a class="export-btn" href="/api/export/csv?minutes=30" download aria-label="Descargar historial de los últimos 30 minutos en CSV">↓ 30 min</a>
-            <a class="export-btn" href="/api/export/csv?minutes=60" download aria-label="Descargar historial de los últimos 60 minutos en CSV">↓ 60 min</a>
+            <a class="export-btn" href="/api/export/csv?minutes=30" download aria-label="Descargar historial de los últimos 30 minutos en CSV">↓ CSV 30 min</a>
+            <a class="export-btn" href="/api/export/csv?minutes=60" download aria-label="Descargar historial de los últimos 60 minutos en CSV">↓ CSV 60 min</a>
+            <a class="export-btn" href="/api/export/json?minutes=60" download aria-label="Descargar historial de los últimos 60 minutos en JSON">↓ JSON 60 min</a>
           </div>
           <div class="grid status-grid">
             <article class="panel">
               <div class="panel-head-simple">Configuración</div>
               <div class="kv-list" id="config-list"></div>
+            </article>
+            <article class="panel setup-panel">
+              <div class="panel-head-simple">Configurar Jellyfin</div>
+              <form class="setup-form" id="setup-form">
+                <label class="setup-label" for="setup-url">URL del servidor</label>
+                <input class="setup-input" id="setup-url" name="jellyfinUrl" type="url" placeholder="http://localhost:8096" autocomplete="url" />
+                <label class="setup-label" for="setup-api-key">API key</label>
+                <input class="setup-input" id="setup-api-key" name="apiKey" type="password" placeholder="Pega tu clave de Jellyfin" autocomplete="off" />
+                <button class="setup-submit" id="setup-submit" type="submit">Guardar y probar conexión</button>
+                <p class="setup-help">Jellyfin > Panel de administración > Avanzado > Claves de API.</p>
+                <div class="setup-message" id="setup-message" role="status" aria-live="polite"></div>
+              </form>
             </article>
             <article class="panel">
               <div class="panel-head-simple">Alertas</div>
@@ -163,6 +218,9 @@
       </main>
     </div>
 
+    <div class="toast-stack" id="toast-stack" role="log" aria-live="polite" aria-label="Notificaciones"></div>
+
+    <script src="/session_filters.js"></script>
     <script src="/app.js"></script>
   </body>
 </html>

@@ -101,9 +101,11 @@ Servidor listo en http://127.0.0.1:8765
 ## Vistas
 
 - **Resumen**: estado del servidor, latencia, sesiones, transcoding, CPU/RAM/I/O de Jellyfin, GPU y bitrate.
-- **Sesiones**: listado de sesiones activas con artwork, progreso y detalles técnicos.
+- **Sesiones**: listado de sesiones activas con filtros por método, usuario, dispositivo y búsqueda técnica.
 - **Sistema**: métricas del host y del proceso Jellyfin para comparación.
+- **Historial**: tendencias por rango, picos de CPU/GPU/bitrate y exportación CSV del rango visible.
 - **Estado**: configuración, alertas y eventos recientes.
+- **Configurar Jellyfin**: formulario local para guardar URL y API key sin editar `.env` manualmente.
 
 ## API local
 
@@ -112,13 +114,17 @@ El backend expone endpoints HTTP locales:
 | Endpoint | Descripción |
 |---|---|
 | `GET /api/metrics` | Devuelve todas las métricas usadas por el frontend. |
+| `GET /api/history?minutes=60` | Devuelve el historial agregado para gráficas y resumen de picos. |
 | `GET /api/image/{itemId}` | Devuelve artwork de Jellyfin mediante proxy local. |
+| `GET /api/export/csv?minutes=60` | Descarga el historial en CSV para el rango solicitado. |
+| `POST /api/setup` | Valida URL/API key de Jellyfin, actualiza `.env` y aplica la configuración en memoria. |
 
 La referencia completa está en [docs/api.md](docs/api.md).
 
 ## Seguridad
 
 - La API key se lee desde `.env` y permanece en el backend.
+- También puede guardarse desde la vista Estado; el navegador la envía una vez al backend y luego solo ve si está configurada.
 - El frontend usa `/api/image/{itemId}` para cargar artwork sin exponer la API key.
 - El monitor escucha en `127.0.0.1` por defecto.
 - Si configuras `JELLYFIN_MONITOR_HOST` con una IP de red o `0.0.0.0`, el arranque muestra una advertencia porque el monitor no implementa autenticación.
@@ -134,7 +140,15 @@ python -m py_compile .\jellyfin_monitor.py
 ## Estructura
 
 ```text
-jellyfin_monitor.py      Backend HTTP + recolección de métricas
+jellyfin_monitor.py      Entrypoint compatible: ejecuta la app y reexporta APIs publicas
+monitor/
+  app.py                 Arranque, seleccion de puerto y cierre ordenado
+  collector.py           Orquestacion de metricas, sesiones, alertas e historial
+  config.py              Variables .env, rutas y constantes compartidas
+  formatting.py          Formateo de bytes, tiempos, porcentajes y razones
+  gpu.py                 Inicializacion opcional de NVML
+  process.py             Deteccion del proceso Jellyfin
+  server.py              Handler HTTP, endpoints API, archivos estaticos y CSV
 web/
   index.html             Estructura de la interfaz
   styles.css             Tema visual
@@ -146,6 +160,7 @@ tests/
   test_alerts.py
   test_formatting.py
   test_session.py
+  test_structure.py
 .env.example             Plantilla de configuración
 requirements.txt         Dependencias Python
 ```
