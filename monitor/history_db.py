@@ -7,6 +7,7 @@ sobreviven a reinicios del monitor.
 
 from __future__ import annotations
 
+from contextlib import closing
 import sqlite3
 import threading
 import time
@@ -78,38 +79,52 @@ def insert(row: dict[str, Any]) -> None:
 def query_raw(minutes: int) -> list[dict[str, Any]]:
     """Filas crudas del rango pedido, con el mismo formato que export_log."""
     cutoff = time.time() - minutes * 60
-    with _lock, _connect() as conn:
-        conn.row_factory = sqlite3.Row
-        rows = conn.execute(
-            "SELECT * FROM metrics WHERE ts >= ? ORDER BY ts", (cutoff,)
-        ).fetchall()
+    with closing(_connect()) as conn:
+        return _read_raw(conn, cutoff)
+
+
+def _read_raw(conn: sqlite3.Connection, cutoff: float) -> list[dict[str, Any]]:
+    conn.row_factory = sqlite3.Row
+    rows = conn.execute("SELECT * FROM metrics WHERE ts >= ? ORDER BY ts", (cutoff,))
     result = []
     for raw in rows:
         row = dict(raw)
         for name in NUMERIC_COLUMNS:
-            if row.get(name) is None:
+            if row[name] is None:
                 row[name] = ""
         result.append(row)
     return result
 
 
 def query_downsampled(minutes: int, max_points: int = 360) -> list[dict[str, Any]]:
-    """Filas del rango pedido reducidas a max_points por promedio de buckets."""
-    rows = query_raw(minutes)
-    if len(rows) <= max_points:
-        return rows
-    bucket_size = len(rows) / max_points
-    result = []
-    for i in range(max_points):
-        bucket = rows[int(i * bucket_size): int((i + 1) * bucket_size)] or [rows[-1]]
-        merged: dict[str, Any] = {"ts": bucket[0]["ts"], "hora": bucket[0]["hora"]}
-        for name in NUMERIC_COLUMNS:
-            values = [float(r[name]) for r in bucket if r.get(name) not in ("", None)]
-            if not values:
-                merged[name] = ""
-            elif name in ("sesiones", "transcoding"):
-                merged[name] = max(values)
-            else:
-                merged[name] = sum(values) / len(values)
-        result.append(merged)
-    return result
+    """Reduce el historial en bloques sin cargar todas las muestras en memoria."""
+    if max_points <= 0:
+        raise ValueError("max_points debe ser positivo")
+    cutoff = time.time() - minutes * 60
+    # WAL permite seguir insertando. El conteo y la lectura ven la misma instantánea.
+    with closing(_connect()) as conn, conn:
+        conn.execute("BEGIN")
+        count = conn.execute("SELECT COUNT(*) FROM metrics WHERE ts >= ?", (cutoff,)).fetchone()[0]
+        if count <= max_points:
+            return _read_raw(conn, cutoff)
+
+        columns = ", ".join(NUMERIC_COLUMNS)
+        rows = conn.execute(
+            f"SELECT ts, hora, {columns} FROM metrics WHERE ts >= ? ORDER BY ts", (cutoff,)
+        )
+        bucket_size = count / max_points
+        result = []
+        for i in range(max_points):
+            size = int((i + 1) * bucket_size) - int(i * bucket_size)
+            bucket = rows.fetchmany(size)
+            merged: dict[str, Any] = {"ts": bucket[0][0], "hora": bucket[0][1]}
+            for index, name in enumerate(NUMERIC_COLUMNS, start=2):
+                values = [r[index] for r in bucket if r[index] is not None]
+                if not values:
+                    merged[name] = ""
+                elif name in ("sesiones", "transcoding"):
+                    merged[name] = max(values)
+                else:
+                    merged[name] = sum(values) / len(values)
+            result.append(merged)
+        return result
